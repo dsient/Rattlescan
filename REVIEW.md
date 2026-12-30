@@ -73,7 +73,7 @@ The rewrite kept the `rattlescan FILE` shorthand but replaced the script with a 
 - Runtime dependencies: `mutagen`, `olefile`, `pillow`, `pypdf`, `python-magic`, `rich`.
 - Optional `archives` extra: `py7zr`, `rarfile` (zstd validation optionally uses `zstandard` if installed).
 - Dev group: `pytest`, `pytest-cov`, `ruff`.
-- Version bumped to **2.0.0** and then **2.1.0**; `py.typed` included in the wheel; `uv build` verified.
+- Version bumped to **2.0.0**, then **2.1.0**, and then **2.2.0** for the ByteMap/risk engine; `py.typed` included in the wheel; `uv build` verified.
 - CLI built on **Click + rich-click + Rich** (2.1.0) with a Rich-styled command/help experience; `rattlescan` console script and `python -m rattlescan` both work. The legacy `rattlescan FILE` shorthand still scans.
 - **Hardened interactive CLI** (`rattlescan interactive`) added in 2.1.0: TTY-required menu shell covering scan/strip/edit/compare/manifest/verify/timeline/carve/wipe/doctor/extractors, control-sequence-safe rendering, validated prompts, non-default confirmations, dry-run wipe preview and literal `WIPE` confirmation.
 - Runtime dependencies include `click` and `rich-click` alongside `rich`.
@@ -143,6 +143,15 @@ All writes are temp-file + mode preserve + atomic `os.replace`; destination pare
 - `extractors`: list built-in/plugin extractors.
 - Output: Rich panels/tables, JSON for every command, scan CSV/Markdown, summary/full, `-o` output for reports/timeline/compare.
 - Interactive shell (`interactive`): Click-driven prompts and Rich rendering, safe display of user paths, isolated error handling, and multi-step destructive confirmations (in-place strip confirmation; wipe caveat + preview + typed `WIPE`).
+
+### 3.9 2.2.0 ByteMap and Evidence Graph risk engine
+
+- **Single-pass profile** (`analysis/profile.py`, cached as `ctx.profile`): one sequential read computes whole-file entropy/chi-square/printable/null ratios, compressibility, 64 KiB window statistics merged into structural segments (`text`, `encoded-text`, `compressible`, `opaque`, `zero-padding`, `binary`, `low-entropy`, `mixed`), 4 KiB-atom content-hash chunks with BLAKE2b digests, bounded prefix/encoded samples, trailing-data markers for JPEG/PNG/PDF/ZIP, and validated embedded signatures. Fixed memory: bounded segments/chunks plus prefix; total file still streamed.
+- **Extractor refactor**: `entropy`, `generic`, `indicators` and `strings` now consume the shared profile instead of reopening the file; entropy reports ByteMap classes, compressibility, chunks and sampling scope. Generic trailing/embedded analysis uses validated profile results.
+- **Evidence Graph** (`analysis/risk.py` + `extractors/risk.py`): existing section warnings/criticals map to normalized `Evidence` rules (archive traversal/zip-bomb, PDF JS/attachments, Office macros/external links, PE/ELF packer/high-entropy/overlay/hardening, image scripts/GPS, secret indicators, filesystem setuid/world-writable, extension mismatch, HTML scripts). Profile-derived rules add trailing payloads, validated embedded containers/executables/polyglots, opaque/high-entropy anomalies, heterogeneous maps, encoded texture, UTF-16-aware base64/hex decoded payloads and inline `powershell -enc` / `FromBase64String` commands.
+- **Scoring/output**: deduped evidence, per-category caps (e.g. entropy 3.0, structure 4.5, script 4.5), bounded exponential score (`100*(1-exp(-points/5))`), levels minimal/low/suspicious/high-risk, confidence, top reasons, category points, ByteMap summary and chunks. `scan --explain` adds segment descriptions and per-evidence rule/offset/source/source weight. Risk Assessment is a built-in extractor section and appears in JSON/CSV/Markdown/CLI.
+- **Benchmark** (`benchmarks/benchmark_scan.py`): on 8 MiB synthetic files, the legacy entropy path (256× `bytes.count` + 8 profile blocks) took ~4.7–4.9 s; the new streaming ByteMap profile took ~0.35–0.41 s and full scans ~0.5–0.96 s (whole pipeline 5–10× faster than legacy entropy alone), with ~3.4–4.4 MiB peak traced allocation.
+- **Tests**: new `tests/test_profile_risk.py` covers classification, deterministic chunks, signature validation/decoy rejection, trailing payload vs PDF whitespace, single-build sharing, category caps/dedupe/ranking, clean PDF/random minimal verdicts, archive/macro/polyglot evidence, encoded script decoding, and CLI `--explain` output.
 
 ### 3.8 Tests and verification
 

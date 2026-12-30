@@ -2,7 +2,7 @@
 
 **Universal metadata scanner, forensic analyzer, metadata editor, sanitizer and secure wiper for the command line.**
 
-Rattlescan 2.1 is a ground-up rewrite for **Python 3.14** and **uv**, with a **Click + rich-click + Rich** command line and a hardened interactive menu shell. It inspects files by content rather than trusting extensions, extracts format-specific and generic metadata from any file type, strips or edits embedded metadata atomically, analyzes files for hidden/interesting data, creates and verifies cryptographic manifests, builds filesystem timelines, carves embedded objects, and securely overwrites files. Every subcommand has structured JSON output for automation, while `rattlescan interactive` offers a guided menu for humans.
+Rattlescan 2.2 is a ground-up rewrite for **Python 3.14** and **uv**, with a **Click + rich-click + Rich** command line, a hardened interactive menu shell, and a single-pass **ByteMap + Evidence Graph** risk engine for entropy, structure and malicious-content triage. It inspects files by content rather than trusting extensions, extracts format-specific and generic metadata from any file type, strips or edits embedded metadata atomically, analyzes files for hidden/interesting data, creates and verifies cryptographic manifests, builds filesystem timelines, carves embedded objects, and securely overwrites files. Every subcommand has structured JSON output for automation, while `rattlescan interactive` offers a guided menu for humans.
 
 > **What counts as "any file type"?** Every regular file gets filesystem metadata, content-based type detection, hashes, entropy and (optionally) strings/indicators/generic embedded-signature analysis. Recognized formats additionally get dedicated extractors (images, PDF, audio/video, Office/ODF/EPUB, archives, executables, SQLite, structured text). Unknown formats still get the full generic path instead of being skipped.
 
@@ -39,15 +39,15 @@ Build distribution artifacts with the `uv_build` backend:
 
 ```bash
 uv build
-# -> dist/rattlescan-2.1.0-py3-none-any.whl
-# -> dist/rattlescan-2.1.0.tar.gz
+# -> dist/rattlescan-2.2.0-py3-none-any.whl
+# -> dist/rattlescan-2.2.0.tar.gz
 ```
 
 ### Releasing (GitHub Actions → PyPI)
 
 `.github/workflows/python-publish.yml` runs on version tag pushes (`v*`) and manual `workflow_dispatch`:
 
-1. Verifies the tag matches `rattlescan.__version__` (`v2.1.0` ↔ `2.1.0`).
+1. Verifies the tag matches `rattlescan.__version__` (`v2.2.0` ↔ `2.2.0`).
 2. Runs lint/format checks, the full test suite with coverage, and `uv build`.
 3. Creates (or updates) the GitHub Release with the wheel/sdist attached when triggered by a tag.
 4. Publishes the distributions to PyPI using PyPI Trusted Publishing (OIDC, environment `pypi`; no stored API token).
@@ -55,8 +55,8 @@ uv build
 Release a new version by bumping the version in `pyproject.toml` and `src/rattlescan/__init__.py`, updating `uv.lock`, then:
 
 ```bash
-git tag v2.1.0
-git push origin main v2.1.0
+git tag v2.2.0
+git push origin main v2.2.0
 ```
 
 `pip install rattlescan` also works on a Python 3.14+ interpreter, but `uv` is the supported workflow.
@@ -108,6 +108,7 @@ rattlescan scan PATH [PATH ...]
       --strings-min N      Minimum string length
       --strings-bytes N    Bytes sampled for string extraction (default 4 MiB)
       --indicators         Scan for URLs, emails, IPs, keys/tokens (implied by --deep)
+      --explain            Include detailed risk evidence and ByteMap segments
       --hash ALGO          Hash algorithm (repeatable; default sha256, sha1, md5, blake2b)
       --hash-bytes N       Hash only first N bytes (0 = full file; scope is labelled)
       --entropy-blocks N   Entropy profile blocks (default 8; --deep defaults to 16)
@@ -133,7 +134,7 @@ Sections produced by built-in extractors:
 | Filesystem Metadata | lstat/type (symlink, FIFO, directory, device), permissions incl. setuid/setgid/sticky, ownership, hard links, sparse files, UTC timestamps, xattrs, future/inconsistent timestamp warnings |
 | File Type Identification | MIME/description via built-in magic signatures + libmagic (when present), family, extension mismatch/missing-extension checks |
 | Cryptographic Hashes | Streaming hashes; full or bounded first-N-bytes mode with explicit scope |
-| Entropy Analysis | Shannon entropy, sample scope, printable/null byte ratios, chi-square, block entropy profile and heterogeneity warnings |
+| Entropy Analysis | Single-pass **ByteMap**: whole-file entropy/chi-square/printable/null ratios, compressibility probe, multi-scale window segments (text/encoded-text/compressible/opaque/zero-padding/binary), content-defined chunk counts/hashes and heterogeneity warnings |
 | Image Metadata | Pillow formats, EXIF (including decimal GPS + orientation names), PNG text chunks, XMP/IPTC where exposed, SVG element/script/network indicators, comments |
 | PDF Metadata | pypdf Info dictionary, XMP, pages, encryption, forms/JavaScript/attachments/embedded files, outlines, viewers — parse errors reported as warnings |
 | Audio/Video Metadata | mutagen tags and stream info for audio formats; ffprobe stream details for video when available |
@@ -144,9 +145,38 @@ Sections produced by built-in extractors:
 | Text & Structured Data | Encoding/newline detection, JSON/TOML/YAML/XML/CSV parsing and schemas, HTML metadata/scripts/forms/links, Markdown front matter and structure |
 | Strings | Printable ASCII and UTF-16LE strings with file offsets (deep/`--strings`) |
 | Indicators | Regex hits for URLs, emails, IPv4/IPv6, AWS-style keys, private keys, JWTs and other credential-like patterns (heuristic) |
-| Generic Binary Analysis | Fallback for any unrecognized file, trailing data after logical end markers (JPEG/PNG/PDF/ZIP), embedded file signatures, deep sampling notice |
+| Generic Binary Analysis | Fallback for any unrecognized file, trailing data after logical end markers (JPEG/PNG/PDF/ZIP), validated embedded file signatures |
+| Risk Assessment | Correlated **Evidence Graph** score (0–100, `minimal`/`low`/`suspicious`/`high-risk`), confidence, top reasons, category points, ByteMap summary, content-defined chunks; `--explain` adds the segment map and every evidence rule/offset |
 
 All extractor exceptions are isolated per extractor and reported in `errors` and `<extractor> (error)` sections; they never abort the rest of a scan.
+
+### ByteMap and Risk Assessment
+
+Every regular file gets one shared `FileProfile`, built in a **single streaming pass** and cached on the scan context for entropy, strings, indicators, generic analysis and risk scoring:
+
+- **Whole-file statistics**: Shannon entropy, chi-square uniformity, printable/null ratios, bounded zlib-compressibility probe; full histogram for files ≤ 2 MiB, otherwise deterministic spread samples per 64 KiB window (with the sampling scope explicitly reported).
+- **Structural entropy map**: fixed 64 KiB windows merged into segments classified as `text`, `encoded-text` (base64/hex-like), `compressible`, `opaque`, `zero-padding`, `binary`, `low-entropy` or `mixed`. Markers for JPEG/PNG/PDF/ZIP locate logical ends and flag non-whitespace **trailing payloads**.
+- **Content-defined chunks**: 4 KiB-atom content-hash boundaries (16–128 KiB chunks) with per-chunk BLAKE2b digests and approximate entropy, capped for huge files.
+- **Validated embedded signatures**: signature hits in random data are filtered with format-header validation; ZIP-based containers ignore their own internal local headers.
+- **Evidence Graph**: existing extractor warnings/criticals and ByteMap anomalies are normalized into `Evidence` records (rule ID, category, weight, confidence, offset, source), deduplicated, category-capped and combined into a 0–100 risk score. Levels are `minimal` (<12), `low` (<30), `suspicious` (<55) and `high-risk` (≥55). Scores are investigative leads, not proof.
+
+```bash
+# Compact risk section in normal output
+uv run rattlescan scan suspicious.bin --json
+
+# Full explainability: ByteMap segments + every evidence rule/offset/source
+uv run rattlescan scan suspicious.bin --explain --json
+
+# High-signal detections include:
+# - archive traversal/zip-bomb/encrypted/special entries
+# - PDF JavaScript/embedded files/incremental updates
+# - OOXML/legacy Office VBA macros, external relationships, embedded objects
+# - PE/ELF/Mach-O high-entropy sections, packers, overlays, missing mitigations
+# - SVG/HTML scripts, secret-like indicators, setuid/world-writable files
+# - trailing payloads, validated embedded containers/executables, polyglots
+# - encoded scripts: base64/hex decode views (UTF-16-aware) and inline
+#   `powershell -enc` / `FromBase64String(...)` command arguments
+```
 
 ---
 
@@ -446,7 +476,8 @@ src/rattlescan/
 ├── detection.py                  built-in signatures + libmagic + ZIP container probing + extension rules
 ├── scanner.py                    single/multi-file orchestration and non-regular-file safety
 ├── formatting.py                 Rich panels/tables, Markdown, CSV, JSON helpers
-├── extractors/                   15 built-in extractors + registry/plugin loader
+├── analysis/                     ByteMap streaming profile + Evidence/Risk graph engine
+├── extractors/                   16 built-in extractors + registry/plugin loader
 ├── cleaners/                     type-dispatched metadata stripping (image, PDF, audio, office, archive)
 ├── editor.py                     filesystem + embedded metadata edits, atomic rewrites
 ├── wiper.py                      streaming overwrite, verification, safety guards
@@ -480,9 +511,12 @@ uv run pytest --cov=rattlescan --cov-report=term-missing
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv build
+
+# Performance/memory benchmark: ByteMap vs legacy entropy path
+uv run python benchmarks/benchmark_scan.py --size-mb 8 --repeats 3 --legacy
 ```
 
-The test suite generates synthetic fixtures (JPEG/PNG with EXIF/text, PDFs, WAV with ID3, OOXML/ODF/EPUB, ZIP/TAR/gzip/WebP/SQLite, composite carving inputs) and covers detection, every extractor family, lossless cleaners, metadata editing (fs/EXIF/GPS/PDF/audio/OOXML), wiper safety/verification/methods/Gutmann sequence, manifests, diffs, timelines, carving, formatting, Click CLI exit codes/JSON output, interactive shell flows/hardening, and plugin loading/error isolation.
+The test suite generates synthetic fixtures (JPEG/PNG with EXIF/text, PDFs, WAV with ID3, OOXML/ODF/EPUB, ZIP/TAR/gzip/WebP/SQLite, composite carving inputs) and covers detection, every extractor family, lossless cleaners, metadata editing (fs/EXIF/GPS/PDF/audio/OOXML), ByteMap classification/validation/trailing detection/caching, Evidence Graph scoring/category caps, risk output with `--explain`, wiper safety/verification/methods/Gutmann sequence, manifests, diffs, timelines, carving, formatting, Click CLI exit codes/JSON output, interactive shell flows/hardening, and plugin loading/error isolation.
 
 See [`REVIEW.md`](REVIEW.md) for the full review of the 1.x implementation, the 2.0 upgrade summary, and a prioritized feature roadmap.
 
@@ -490,7 +524,7 @@ See [`REVIEW.md`](REVIEW.md) for the full review of the 1.x implementation, the 
 
 ## Limitations and security notes
 
-- **Heuristic indicators/strings/entropy** are lead generators, not proof. Verify findings with specialist tools before relying on them.
+- **Heuristic indicators/strings/entropy and the risk score** are lead generators, not proof. The Evidence Graph is explainable static correlation, not a malware verdict; verify findings with specialist tools and sandboxed dynamic analysis before relying on them.
 - **Metadata stripping is not content sanitization.** Text, images, active scripts/macros inside documents, external relationships, PDF JavaScript (when cloning without `--strip-embedded`), and Office comments remain unless documented as removed. Use `--strip-embedded` for PDF page-only rebuild or sanitize with dedicated tools when adversarial content is a concern.
 - **Carving is linear signature scanning**, not filesystem-aware undelete; fragmented files will be truncated/false-positive.
 - **Timeline coverage** is limited to filesystem metadata (`ctime`/`mtime`/`atime`, `btime` if exposed); Linux does not expose birth time via standard `stat()` on all filesystems.

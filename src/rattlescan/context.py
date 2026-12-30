@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from rattlescan.models import Detection
@@ -25,6 +25,7 @@ class ScanOptions:
     max_container_entries: int = 200
     use_external_tools: bool = True
     plugins: bool = True
+    explain: bool = False  # include detailed risk evidence and ByteMap segments
 
     def effective_strings(self) -> int:
         if self.strings > 0:
@@ -45,6 +46,8 @@ class ScanContext:
     options: ScanOptions = field(default_factory=ScanOptions)
     detection: Detection | None = None
     size: int = 0
+    profile: Any | None = None
+    report: Any | None = None
 
     @property
     def mime(self) -> str | None:

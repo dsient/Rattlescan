@@ -53,6 +53,7 @@ BUILTIN_MODULES = (
     "rattlescan.extractors.strings",
     "rattlescan.extractors.indicators",
     "rattlescan.extractors.generic",
+    "rattlescan.extractors.risk",
 )
 
 
@@ -132,6 +133,7 @@ def run_extractors(path: Path, ctx: ScanContext, report: ScanReport) -> None:
     if ctx.options.plugins:
         for error in load_plugins():
             report.errors.append(error)
+    ctx.report = report
     for spec in list(_REGISTRY.values()):
         if spec.plugin and not ctx.options.plugins:
             continue

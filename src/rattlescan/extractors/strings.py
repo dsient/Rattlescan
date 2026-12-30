@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from rattlescan.analysis.profile import get_profile
 from rattlescan.context import ScanContext
 from rattlescan.extractors import register
 from rattlescan.models import Section
@@ -53,13 +54,12 @@ def extract_strings(path: Path, ctx: ScanContext) -> Section | None:
     if limit <= 0:
         return None
     section = Section("Strings", source="strings")
-    try:
-        with path.open("rb") as handle:
-            sample = handle.read(ctx.options.strings_bytes)
-    except OSError as exc:
-        section.error = str(exc)
-        section.add("Error", f"Could not read strings: {exc}", "warning")
+    profile = get_profile(path, ctx)
+    if profile.error:
+        section.error = profile.error
+        section.add("Error", f"Could not read strings: {profile.error}", "warning")
         return section
+    sample = profile.prefix[: ctx.options.strings_bytes]
     if not sample:
         section.add("Strings", "none (empty file)")
         return section

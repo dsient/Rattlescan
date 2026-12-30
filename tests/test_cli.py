@@ -33,7 +33,7 @@ def test_version_and_help_flags(capsys) -> None:
     else:  # pragma: no cover
         raise AssertionError("--version should exit")
     out = capsys.readouterr().out
-    assert "rattlescan 2.1.0" in out
+    assert "rattlescan 2.2.0" in out
 
     try:
         main(["--help"])

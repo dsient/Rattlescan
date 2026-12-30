@@ -6,6 +6,7 @@ import ipaddress
 import re
 from pathlib import Path
 
+from rattlescan.analysis.profile import get_profile
 from rattlescan.context import ScanContext
 from rattlescan.extractors import register
 from rattlescan.models import Section
@@ -33,13 +34,12 @@ def extract_indicators(path: Path, ctx: ScanContext) -> Section | None:
     if not ctx.options.effective_indicators():
         return None
     section = Section("Indicators", source="indicators")
-    try:
-        with path.open("rb") as handle:
-            sample = handle.read(ctx.options.strings_bytes)
-    except OSError as exc:
-        section.error = str(exc)
-        section.add("Error", f"Could not scan indicators: {exc}", "warning")
+    profile = get_profile(path, ctx)
+    if profile.error:
+        section.error = profile.error
+        section.add("Error", f"Could not scan indicators: {profile.error}", "warning")
         return section
+    sample = profile.prefix[: ctx.options.strings_bytes]
 
     total_found = 0
     for label, pattern, severity in _PATTERNS:

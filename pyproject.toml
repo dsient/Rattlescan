@@ -1,6 +1,6 @@
 [project]
 name = "rattlescan"
-version = "2.1.0"
+version = "2.2.0"
 description = "Universal forensic metadata scanner, analyzer, editor, sanitizer and secure wiper for the CLI."
 readme = "README.md"
 requires-python = ">=3.14"

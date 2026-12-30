@@ -190,6 +190,7 @@ def cmd_scan(args: Any) -> int:
         max_container_entries=args.max_entries,
         use_external_tools=not args.no_external_tools,
         plugins=not args.no_plugins,
+        explain=bool(getattr(args, "explain", False)),
     )
     if args.single:
         # Explicit single-path mode: errors are reported as a JSON/report section.
@@ -840,6 +841,11 @@ def cli() -> None:
 )
 @click.option("--no-external-tools", is_flag=True, help="Disable ffprobe and other external tools.")
 @click.option("--no-plugins", is_flag=True, help="Do not load entry-point extractor plugins.")
+@click.option(
+    "--explain",
+    is_flag=True,
+    help="Include detailed risk evidence and ByteMap segments in the Risk Assessment.",
+)
 @click.option("--json", "json_output", is_flag=True, help="Output JSON.")
 @click.option("--csv", "csv_output", is_flag=True, help="Output CSV (scan only).")
 @click.option("--markdown", "--md", "markdown_output", is_flag=True, help="Output Markdown.")
@@ -864,6 +870,7 @@ def scan_cmd(
     max_entries: int,
     no_external_tools: bool,
     no_plugins: bool,
+    explain: bool,
     json_output: bool,
     csv_output: bool,
     markdown_output: bool,
@@ -890,6 +897,7 @@ def scan_cmd(
         max_entries=max_entries,
         no_external_tools=no_external_tools,
         no_plugins=no_plugins,
+        explain=explain,
         json=json_output,
         csv=csv_output,
         markdown=markdown_output,
