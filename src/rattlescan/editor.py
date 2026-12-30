@@ -636,11 +636,40 @@ def set_metadata(path: str | Path, options: SetOptions) -> list[str]:
         raise RuntimeError("refusing to follow symlink while editing metadata")
     if not stat.S_ISREG(st.st_mode):
         raise RuntimeError("refusing to edit non-regular file (directory/FIFO/device/socket)")
+    detection = None
+    if options.has_embedded_changes:
+        detection = detect_file(path)
+        format_id = detection.format_id or ""
+        family = detection.family
+        image_tags_requested = family == "image" and bool(options.tags or options.remove_tags)
+        if image_tags_requested:
+            raise RuntimeError(
+                "use --exif for image metadata; --tag applies to audio/PDF/office files"
+            )
+        supported = (
+            family in {"audio", "video"}
+            or family == "pdf"
+            or format_id == "pdf"
+            or (
+                family == "document"
+                and (
+                    format_id in {"docx", "docm", "xlsx", "xlsm", "pptx", "pptm"}
+                    or (detection.mime or "").startswith("application/vnd.openxmlformats")
+                )
+            )
+            or family == "image"
+        )
+        if not supported:
+            raise RuntimeError(
+                f"no embedded metadata editor for {detection.mime or format_id or family}; "
+                "filesystem metadata options still work"
+            )
+
     changes: list[str] = []
     if options.has_filesystem_changes:
         changes.extend(_set_filesystem(path, options))
     if options.has_embedded_changes:
-        detection = detect_file(path)
+        assert detection is not None
         format_id = detection.format_id or ""
         family = detection.family
         if family in {"audio", "video"}:
@@ -654,20 +683,8 @@ def set_metadata(path: str | Path, options: SetOptions) -> list[str]:
             changes.extend(audio_changes)
         elif family == "pdf" or format_id == "pdf":
             changes.extend(_set_pdf(path, options.tags, options.remove_tags))
-        elif family == "document" and (
-            format_id in {"docx", "docm", "xlsx", "xlsm", "pptx", "pptm"}
-            or (detection.mime or "").startswith("application/vnd.openxmlformats")
-        ):
+        elif family == "document":
             changes.extend(_set_office_ooxml(path, options.tags, options.remove_tags))
-        elif family == "image":
-            if options.tags or options.remove_tags:
-                raise RuntimeError(
-                    "use --exif for image metadata; --tag applies to audio/PDF/office files"
-                )
-            changes.extend(_set_image(path, options))
         else:
-            raise RuntimeError(
-                f"no embedded metadata editor for {detection.mime or format_id or family}; "
-                "filesystem metadata options still work"
-            )
+            changes.extend(_set_image(path, options))
     return changes

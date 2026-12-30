@@ -27,7 +27,7 @@ def extract_generic(path: Path, ctx: ScanContext) -> Section | None:
     if is_generic:
         section.add(
             "Format Handler",
-            "No format-specific parser matched — generic filesystem, hash, entropy and optional "
+            "No format-specific parser matched - generic filesystem, hash, entropy and optional "
             "string analysis still apply",
         )
         if not profile.analyzed:

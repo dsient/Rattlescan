@@ -329,7 +329,7 @@ class InteractiveApp:
         if result.success:
             self.console.print(
                 Text(
-                    f"OK: {safe_text(path)} → {safe_text(dst)} — {result.message}",
+                    f"OK: {safe_text(path)} → {safe_text(dst)} - {result.message}",
                     style="green",
                 )
             )
@@ -499,7 +499,7 @@ class InteractiveApp:
             self.console.print(Text(f"Verification failed: {safe_text(exc)}", style="bold red"))
             return
         summary = (
-            f"Checked {result.checked} file(s): {'OK' if result.ok else 'FAILED'} — "
+            f"Checked {result.checked} file(s): {'OK' if result.ok else 'FAILED'} - "
             f"{len(result.modified)} modified, {len(result.missing)} missing, "
             f"{len(result.errors)} error(s), {len(result.mtime_changed)} mtime-only change(s)"
         )

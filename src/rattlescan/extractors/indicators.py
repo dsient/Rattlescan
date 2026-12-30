@@ -78,7 +78,7 @@ def extract_indicators(path: Path, ctx: ScanContext) -> Section | None:
     else:
         section.add(
             "Method",
-            f"Regex scan of first {len(sample):,} bytes — pattern matches only, verify before relying on them",
+            f"Regex scan of first {len(sample):,} bytes - pattern matches only, verify before relying on them",
         )
     return section
 

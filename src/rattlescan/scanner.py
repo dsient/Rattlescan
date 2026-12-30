@@ -47,7 +47,7 @@ def scan_path(path: str | Path, options: ScanOptions | None = None) -> ScanRepor
             note.add("Content Analysis", "skipped (broken symlink or symlink to non-regular file)")
         elif stat.S_ISDIR(lstat.st_mode):
             note.add(
-                "Content Analysis", "skipped (directory — use --recursive to scan contained files)"
+                "Content Analysis", "skipped (directory - use --recursive to scan contained files)"
             )
         else:
             note.add("Content Analysis", "skipped (not a regular file: device/FIFO/socket)")

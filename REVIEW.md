@@ -73,7 +73,8 @@ The rewrite kept the `rattlescan FILE` shorthand but replaced the script with a 
 - Runtime dependencies: `mutagen`, `olefile`, `pillow`, `pypdf`, `python-magic`, `rich`.
 - Optional `archives` extra: `py7zr`, `rarfile` (zstd validation optionally uses `zstandard` if installed).
 - Dev group: `pytest`, `pytest-cov`, `ruff`.
-- Version bumped to **2.0.0**, then **2.1.0**, and then **2.2.0** for the ByteMap/risk engine; `py.typed` included in the wheel; `uv build` verified.
+- Version bumped to **2.0.0**, then **2.1.0**, **2.2.0** for the ByteMap/risk engine, and **2.2.1** for cleanup/hardening; `py.typed` included in the wheel; `uv build` verified.
+- **2.2.1 cleanup/hardening**: stream unchanged OOXML/ODF/EPUB ZIP parts instead of loading them into memory, remove dead cleaner/formatter code, preflight embedded edit support before applying filesystem metadata, validate hash algorithms and finite timestamps, accurate `strip --dry-run` support checks (including SQLite/unsupported formats), and ASCII-clean CLI/output strings.
 - CLI built on **Click + rich-click + Rich** (2.1.0) with a Rich-styled command/help experience; `rattlescan` console script and `python -m rattlescan` both work. The legacy `rattlescan FILE` shorthand still scans.
 - **Hardened interactive CLI** (`rattlescan interactive`) added in 2.1.0: TTY-required menu shell covering scan/strip/edit/compare/manifest/verify/timeline/carve/wipe/doctor/extractors, control-sequence-safe rendering, validated prompts, non-default confirmations, dry-run wipe preview and literal `WIPE` confirmation.
 - Runtime dependencies include `click` and `rich-click` alongside `rich`.
@@ -83,7 +84,7 @@ The rewrite kept the `rattlescan FILE` shorthand but replaced the script with a 
 
 - `models.py`: `Item` (label/value/severity/detail), `Section`, `Detection`, `ScanReport` with recursive JSON conversion and severity helpers.
 - `detection.py`: built-in magic signature table (independent of libmagic), optional libmagic enrichment, ZIP container probing for OOXML (`docx/docm/xlsx/xlsm/pptx/pptm`), ODF, EPUB, JAR, APK, plus RIFF/ISO-BMFF/TAR/PE/Mach-O/Java-class/ELF/SQLite/audio/video/archive signatures. Content-based extension mismatch/missing-extension checks.
-- `scanner.py`: safe handling of directories, symlinks, broken symlinks, FIFOs, sockets, and devices — never blocks reading special files; per-extractor exception isolation; detection populated before any extractor runs (fixing an ordering hazard discovered when cleaners imported extractor modules).
+- `scanner.py`: safe handling of directories, symlinks, broken symlinks, FIFOs, sockets, and devices - never blocks reading special files; per-extractor exception isolation; detection populated before any extractor runs (fixing an ordering hazard discovered when cleaners imported extractor modules).
 
 ### 3.3 Extractors (15 built-ins)
 
@@ -150,7 +151,7 @@ All writes are temp-file + mode preserve + atomic `os.replace`; destination pare
 - **Extractor refactor**: `entropy`, `generic`, `indicators` and `strings` now consume the shared profile instead of reopening the file; entropy reports ByteMap classes, compressibility, chunks and sampling scope. Generic trailing/embedded analysis uses validated profile results.
 - **Evidence Graph** (`analysis/risk.py` + `extractors/risk.py`): existing section warnings/criticals map to normalized `Evidence` rules (archive traversal/zip-bomb, PDF JS/attachments, Office macros/external links, PE/ELF packer/high-entropy/overlay/hardening, image scripts/GPS, secret indicators, filesystem setuid/world-writable, extension mismatch, HTML scripts). Profile-derived rules add trailing payloads, validated embedded containers/executables/polyglots, opaque/high-entropy anomalies, heterogeneous maps, encoded texture, UTF-16-aware base64/hex decoded payloads and inline `powershell -enc` / `FromBase64String` commands.
 - **Scoring/output**: deduped evidence, per-category caps (e.g. entropy 3.0, structure 4.5, script 4.5), bounded exponential score (`100*(1-exp(-points/5))`), levels minimal/low/suspicious/high-risk, confidence, top reasons, category points, ByteMap summary and chunks. `scan --explain` adds segment descriptions and per-evidence rule/offset/source/source weight. Risk Assessment is a built-in extractor section and appears in JSON/CSV/Markdown/CLI.
-- **Benchmark** (`benchmarks/benchmark_scan.py`): on 8 MiB synthetic files, the legacy entropy path (256× `bytes.count` + 8 profile blocks) took ~4.7–4.9 s; the new streaming ByteMap profile took ~0.35–0.41 s and full scans ~0.5–0.96 s (whole pipeline 5–10× faster than legacy entropy alone), with ~3.4–4.4 MiB peak traced allocation.
+- **Benchmark** (`benchmarks/benchmark_scan.py`): on 8 MiB synthetic files, the legacy entropy path (256× `bytes.count` + 8 profile blocks) took ~4.7-4.9 s; the new streaming ByteMap profile took ~0.35-0.41 s and full scans ~0.5-0.96 s (whole pipeline 5-10× faster than legacy entropy alone), with ~3.4-4.4 MiB peak traced allocation.
 - **Tests**: new `tests/test_profile_risk.py` covers classification, deterministic chunks, signature validation/decoy rejection, trailing payload vs PDF whitespace, single-build sharing, category caps/dedupe/ranking, clean PDF/random minimal verdicts, archive/macro/polyglot evidence, encoded script decoding, and CLI `--explain` output.
 
 ### 3.8 Tests and verification

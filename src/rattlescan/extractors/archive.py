@@ -350,7 +350,7 @@ def _other_compressed(ctx: ScanContext, section: Section, path: Path) -> None:
         except Exception as exc:
             section.warn("Stream", f"invalid: {exc}")
     elif fmt == "compress":
-        section.add("Container", "Unix compress (.Z) — legacy LZW")
+        section.add("Container", "Unix compress (.Z) - legacy LZW")
     else:
         section.add("Container", fmt)
 

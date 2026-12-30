@@ -405,3 +405,34 @@ def test_strip_animated_gif_preserves_timing_loop_and_disposal(tmp_path: Path) -
             disposals.append(getattr(cleaned, "disposal_method", None))
         assert durations == [100, 200, 300]
         assert disposals == [1, 2, 1]
+
+
+def test_set_embedded_preflight_does_not_mutate_filesystem(tmp_path: Path) -> None:
+    blob = tmp_path / "unknown.bin"
+    blob.write_bytes(b"not a supported embedded editor format")
+    known = 1_600_000_000.0
+    os.utime(blob, (known, known))
+    with pytest.raises(RuntimeError, match="no embedded metadata editor"):
+        set_metadata(
+            blob,
+            SetOptions(
+                mtime=known + 500,
+                tags={"title": "should not apply"},
+            ),
+        )
+    assert int(blob.stat().st_mtime) == int(known)
+
+
+def test_strip_ooxml_preserves_large_unchanged_part(sample_dir: Path, tmp_path: Path) -> None:
+    src = tmp_path / "large.docx"
+    with zipfile.ZipFile(sample_dir / "doc.docx") as base, zipfile.ZipFile(src, "w") as out:
+        for info in base.infolist():
+            out.writestr(info, base.read(info.filename))
+        payload = b"media-payload-" * 200_000  # ~2.8 MiB unchanged entry
+        out.writestr("word/media/video.bin", payload)
+    dst = tmp_path / "clean.docx"
+    result = strip_file(src, dst)
+    assert result.success, result.message
+    with zipfile.ZipFile(dst) as archive:
+        assert archive.read("word/media/video.bin") == payload
+        assert "docProps/thumbnail.jpeg" not in archive.namelist()

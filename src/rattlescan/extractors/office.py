@@ -315,11 +315,7 @@ def _extract_odf(path: Path, archive: zipfile.ZipFile, section: Section, format_
         section.add("Thumbnail", "embedded thumbnail present")
     if any(name == "Pictures" or name.startswith("Pictures/") for name in names):
         section.add("Embedded Pictures", "present")
-    if any(
-        "Object" in name and name.endswith("/") is False
-        for name in names
-        if name.startswith("Object")
-    ):
+    if any(name.startswith("Object") and not name.endswith("/") for name in names):
         section.add("Embedded Objects", "present")
 
 
@@ -391,7 +387,7 @@ def _extract_epub(path: Path, archive: zipfile.ZipFile, section: Section) -> Non
 def _extract_ole(path: Path, section: Section) -> None:
     section.add("Document Kind", "Legacy OLE compound document")
     if not OLEFILE_AVAILABLE:
-        section.add("OLE Parser", "olefile not installed — legacy Office metadata unavailable")
+        section.add("OLE Parser", "olefile not installed - legacy Office metadata unavailable")
         return
     try:
         with olefile.OleFileIO(str(path)) as ole:

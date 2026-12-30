@@ -50,11 +50,11 @@ def extract_entropy(path: Path, ctx: ScanContext) -> Section:
         )
 
     if profile.entropy > 7.2:
-        assessment = "High entropy — likely compressed, encrypted or already-random data"
+        assessment = "High entropy - likely compressed, encrypted or already-random data"
     elif profile.entropy < 4.0:
-        assessment = "Low entropy — likely plain text, structured or highly repetitive data"
+        assessment = "Low entropy - likely plain text, structured or highly repetitive data"
     else:
-        assessment = "Medium entropy — typical binary or mixed data"
+        assessment = "Medium entropy - typical binary or mixed data"
     section.add("Assessment", assessment)
     section.add(
         "Compressibility",

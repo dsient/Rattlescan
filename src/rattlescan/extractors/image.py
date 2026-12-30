@@ -127,7 +127,7 @@ def _clean_exif_value(value: Any) -> Any:
 
 def _extract_raster(path: Path, section: Section) -> None:
     if not PIL_AVAILABLE:
-        section.add("Pillow", "not installed — image metadata unavailable")
+        section.add("Pillow", "not installed - image metadata unavailable")
         return
     try:
         with Image.open(path) as image:
@@ -175,7 +175,7 @@ def _extract_raster(path: Path, section: Section) -> None:
                         description = None
                 section.add(
                     "ICC Profile",
-                    f"{len(icc):,} bytes" + (f" — {description}" if description else ""),
+                    f"{len(icc):,} bytes" + (f" - {description}" if description else ""),
                 )
             else:
                 section.add("ICC Profile", "none")

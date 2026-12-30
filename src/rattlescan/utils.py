@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import stat
 import tempfile
@@ -42,7 +43,13 @@ def parse_timestamp(value: str) -> float:
     if not text:
         raise ValueError("empty timestamp")
     if text.startswith("@"):
-        return float(text[1:])
+        try:
+            numeric = float(text[1:])
+        except ValueError:
+            raise ValueError(f"unrecognized timestamp: {value!r}") from None
+        if not math.isfinite(numeric):
+            raise ValueError(f"timestamp must be finite: {value!r}")
+        return numeric
     candidate = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
     try:
         dt = datetime.fromisoformat(candidate)
@@ -57,7 +64,13 @@ def parse_timestamp(value: str) -> float:
             raise ValueError(f"unrecognized timestamp: {value!r}") from None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
-    return dt.timestamp()
+    try:
+        result = dt.timestamp()
+    except (OverflowError, OSError, ValueError) as exc:
+        raise ValueError(f"timestamp out of range: {value!r}") from exc
+    if not math.isfinite(result):
+        raise ValueError(f"timestamp must be finite: {value!r}")
+    return result
 
 
 def mode_to_string(mode: int) -> str:

@@ -114,13 +114,13 @@ def extract_filesystem(path: Path, ctx: ScanContext) -> Section:
     section.add("Group", f"{_group_name(st.st_gid)} (gid {st.st_gid})")
 
     if stat.S_ISUID & mode:
-        section.critical("Setuid Bit", "set — executes with owner privileges")
+        section.critical("Setuid Bit", "set - executes with owner privileges")
     if stat.S_ISGID & mode:
-        section.warn("Setgid Bit", "set — executes with group privileges")
+        section.warn("Setgid Bit", "set - executes with group privileges")
     if stat.S_ISVTX & mode:
         section.warn("Sticky Bit", "set")
     if stat.S_IWOTH & mode:
-        section.warn("World Writable", "yes — any local user can modify this file")
+        section.warn("World Writable", "yes - any local user can modify this file")
     if (stat.S_IROTH & mode or stat.S_IWOTH & mode or stat.S_IXOTH & mode) and not stat.S_ISLNK(
         mode
     ):

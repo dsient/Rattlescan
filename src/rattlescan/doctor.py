@@ -35,9 +35,9 @@ def _command_version(command: str, args: list[str]) -> str:
         )
         output = (completed.stdout or completed.stderr).strip().splitlines()
         first = output[0].strip() if output else f"exit {completed.returncode}"
-        return f"{path} — {first[:120]}"
+        return f"{path} - {first[:120]}"
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return f"{path} — version check failed: {exc}"
+        return f"{path} - version check failed: {exc}"
 
 
 def doctor_section() -> Section:

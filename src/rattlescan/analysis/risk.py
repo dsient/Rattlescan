@@ -808,7 +808,7 @@ def _profile_evidence(
                 span=count,
             )
         )
-        trailing_start = positive_offset = profile.size - count
+        trailing_start = profile.size - count
         if any(offset >= trailing_start for offset, _ in profile.embedded):
             labels = [label for offset, label in profile.embedded if offset >= trailing_start]
             evidence.append(
@@ -821,7 +821,7 @@ def _profile_evidence(
                     weight=2.8,
                     confidence=0.85,
                     source="profile",
-                    offset=positive_offset,
+                    offset=trailing_start,
                     span=count,
                 )
             )

@@ -7,10 +7,10 @@ import stat
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from rattlescan.detection import detect_file
-
-Cleaner = object  # forward reference helper for type checkers
+from rattlescan.models import Detection
 
 
 @dataclass(slots=True)
@@ -30,8 +30,75 @@ class StripResult:
     details: list[str] = field(default_factory=list)
 
 
+@dataclass(slots=True)
+class CleanerPlan:
+    cleaner: Any | None = None
+    format_arg: str | None = None
+    format_id: str = "unknown"
+    reason: str | None = None
+
+
 def _unsupported(format_id: str, reason: str) -> StripResult:
     return StripResult(False, format_id, reason)
+
+
+def plan_cleaner(src: Path, detection: Detection) -> CleanerPlan:
+    """Choose a cleaner for detected content without writing anything."""
+    fmt = detection.format_id or ""
+    family = detection.family
+    mime = (detection.mime or "").lower()
+    from rattlescan.cleaners import archive, audio, image, office, pdf
+
+    if family == "image":
+        is_svg = mime == "image/svg+xml" or src.suffix.lower() == ".svg"
+        return CleanerPlan(
+            cleaner=image.clean_image,
+            format_arg="svg" if is_svg else fmt,
+            format_id=fmt or family,
+        )
+    if family == "pdf" or fmt == "pdf":
+        return CleanerPlan(cleaner=pdf.clean_pdf, format_id=fmt or "pdf")
+    if family in {"audio", "video"}:
+        return CleanerPlan(cleaner=audio.clean_audio, format_id=fmt or family)
+    if family == "document" or fmt in {"docx", "docm", "xlsx", "xlsm", "pptx", "pptm"}:
+        if fmt.startswith("odf-") or mime.startswith("application/vnd.oasis.opendocument."):
+            return CleanerPlan(cleaner=office.clean_odf, format_id=fmt or "odf")
+        if fmt == "epub" or mime == "application/epub+zip":
+            return CleanerPlan(cleaner=office.clean_epub, format_id=fmt or "epub")
+        if (
+            fmt in {"docx", "docm", "xlsx", "xlsm", "pptx", "pptm"}
+            or mime.startswith("application/vnd.openxmlformats-officedocument")
+            or mime.startswith("application/vnd.ms-")
+        ):
+            return CleanerPlan(cleaner=office.clean_ooxml, format_id=fmt or "ooxml")
+        return CleanerPlan(
+            format_id=fmt or "document",
+            reason="metadata cleaning for legacy binary Office documents is not supported "
+            "(convert to OOXML/ODF first)",
+        )
+    if family == "archive" or fmt in {"zip", "gzip", "tar"}:
+        if fmt in {"zip", "jar", "apk", "whl"} or src.suffix.lower() in {
+            ".zip",
+            ".jar",
+            ".apk",
+            ".whl",
+        }:
+            return CleanerPlan(cleaner=archive.clean_zip, format_id=fmt or "zip")
+        return CleanerPlan(cleaner=archive.clean_compressed, format_id=fmt or family)
+    if family == "database" or fmt == "sqlite":
+        return CleanerPlan(
+            format_id="sqlite",
+            reason="SQLite databases have no removable metadata tags; use VACUUM securely",
+        )
+    if family in {"binary", "unknown"}:
+        return CleanerPlan(
+            format_id=fmt or family,
+            reason=f"no embedded metadata cleaner for {detection.mime or family}",
+        )
+    return CleanerPlan(
+        format_id=fmt or family,
+        reason=f"no embedded metadata cleaner for {detection.mime or family}",
+    )
 
 
 def strip_file(src: Path, dst: Path, options: StripOptions | None = None) -> StripResult:
@@ -45,67 +112,16 @@ def strip_file(src: Path, dst: Path, options: StripOptions | None = None) -> Str
         return StripResult(False, "unknown", f"not a regular file: {src}")
 
     detection = detect_file(src)
-    fmt = detection.format_id or ""
-    family = detection.family
-    mime = (detection.mime or "").lower()
-
-    # Late imports avoid loading every cleaner for simple commands.
-    from rattlescan.cleaners import archive, audio, image, office, pdf
-
-    result: StripResult
-    if family == "image":
-        is_svg = mime == "image/svg+xml" or src.suffix.lower() == ".svg"
-        result = _run_cleaner(
-            image.clean_image,
-            src,
-            dst,
-            options,
-            fmt="svg" if is_svg else fmt,
-        )
-    elif family == "pdf" or fmt == "pdf":
-        result = _run_cleaner(pdf.clean_pdf, src, dst, options)
-    elif family in {"audio", "video"}:
-        result = _run_cleaner(audio.clean_audio, src, dst, options)
-    elif family == "document" or fmt in {"docx", "docm", "xlsx", "xlsm", "pptx", "pptm"}:
-        if fmt.startswith("odf-") or mime.startswith("application/vnd.oasis.opendocument."):
-            result = _run_cleaner(office.clean_odf, src, dst, options)
-        elif fmt == "epub" or mime == "application/epub+zip":
-            result = _run_cleaner(office.clean_epub, src, dst, options)
-        elif (
-            fmt in {"docx", "docm", "xlsx", "xlsm", "pptx", "pptm"}
-            or mime.startswith("application/vnd.openxmlformats-officedocument")
-            or mime.startswith("application/vnd.ms-")
-        ):
-            result = _run_cleaner(office.clean_ooxml, src, dst, options)
-        else:
-            result = _unsupported(
-                fmt or "document",
-                "metadata cleaning for legacy binary Office documents is not supported (convert to OOXML/ODF first)",
-            )
-    elif family == "archive" or fmt in {"zip", "gzip", "tar"}:
-        if fmt in {"zip", "jar", "apk", "whl"} or src.suffix.lower() in {
-            ".zip",
-            ".jar",
-            ".apk",
-            ".whl",
-        }:
-            result = _run_cleaner(archive.clean_zip, src, dst, options)
-        else:
-            result = _run_cleaner(archive.clean_compressed, src, dst, options)
-    elif family in {"binary", "unknown"}:
-        if fmt == "sqlite" or family == "database":
-            result = _unsupported(
-                "sqlite", "SQLite databases have no removable metadata tags; use VACUUM securely"
-            )
-        else:
-            result = _unsupported(
-                fmt or family, f"no embedded metadata cleaner for {detection.mime or family}"
-            )
-    else:
-        result = _unsupported(
-            fmt or family, f"no embedded metadata cleaner for {detection.mime or family}"
-        )
-    return result
+    plan = plan_cleaner(src, detection)
+    if plan.cleaner is None:
+        return _unsupported(plan.format_id, plan.reason or "no embedded metadata cleaner available")
+    return _run_cleaner(
+        plan.cleaner,
+        src,
+        dst,
+        options,
+        fmt=plan.format_arg,
+    )
 
 
 def _run_cleaner(

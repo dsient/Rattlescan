@@ -41,7 +41,7 @@ def _format_tag_value(value: Any) -> str:
 
 def _extract_mutagen(path: Path, section: Section) -> bool:
     if not MUTAGEN_AVAILABLE:
-        section.add("Mutagen", "not installed — container/tag metadata unavailable")
+        section.add("Mutagen", "not installed - container/tag metadata unavailable")
         return False
     try:
         audio = mutagen.File(str(path))
@@ -217,7 +217,7 @@ def extract_media(path: Path, ctx: ScanContext) -> list[Section] | None:
     main = Section("Audio/Video Metadata", source="media")
     found = _extract_mutagen(path, main)
     if ctx.family == "video" and not shutil.which("ffprobe"):
-        main.add("Stream Analysis", "ffprobe not found on PATH — video stream details limited")
+        main.add("Stream Analysis", "ffprobe not found on PATH - video stream details limited")
     sections.append(main)
     if ctx.options.use_external_tools and shutil.which("ffprobe"):
         streams = Section("Media Streams (ffprobe)", source="media:ffprobe")

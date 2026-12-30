@@ -33,7 +33,7 @@ def test_version_and_help_flags(capsys) -> None:
     else:  # pragma: no cover
         raise AssertionError("--version should exit")
     out = capsys.readouterr().out
-    assert "rattlescan 2.2.0" in out
+    assert "rattlescan 2.2.1" in out
 
     try:
         main(["--help"])
@@ -540,3 +540,39 @@ def test_compare_output_file_without_json(tmp_path: Path, capsys) -> None:
     out = tmp_path / "diff.txt"
     assert main(["compare", str(left), str(right), "-o", str(out), "--no-color"]) == 0
     assert "Metadata Differences" in out.read_text(encoding="utf-8")
+
+
+def test_scan_rejects_unknown_hash_algorithm(tmp_path: Path, capsys) -> None:
+    target = tmp_path / "file.txt"
+    target.write_text("x", encoding="utf-8")
+    assert main(["scan", str(target), "--hash", "not-a-real-hash", "--json"]) == 2
+    assert "unsupported hash algorithm" in capsys.readouterr().err
+
+
+def test_strip_dry_run_rejects_unsupported_and_sqlite(tmp_path: Path, capsys) -> None:
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(b"plain unknown content")
+    assert main(["strip", str(blob), "--dry-run", "--json"]) == 1
+    payload = _json(capsys)
+    assert payload["results"][0]["success"] is False
+    assert "no embedded metadata cleaner" in payload["results"][0]["message"]
+
+    import sqlite3
+
+    db = tmp_path / "data.db"
+    connection = sqlite3.connect(db)
+    connection.execute("CREATE TABLE t(x INTEGER)")
+    connection.commit()
+    connection.close()
+    assert main(["strip", str(db), "--json"]) == 1
+    payload = _json(capsys)
+    assert "SQLite" in payload["results"][0]["message"]
+
+
+def test_non_finite_timestamps_are_rejected(tmp_path: Path, capsys) -> None:
+    target = tmp_path / "file.txt"
+    target.write_text("x", encoding="utf-8")
+    assert main(["set", str(target), "--mtime", "@nan"]) == 2
+    assert "finite" in capsys.readouterr().err
+    assert main(["timeline", str(target), "--since", "@inf"]) == 2
+    assert "finite" in capsys.readouterr().err

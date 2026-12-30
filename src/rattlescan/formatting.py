@@ -52,18 +52,12 @@ def _section_table(section: Section) -> Table:
         style = _severity_style(item)
         value_text = Text(_format_value(item), style=style)
         if item.detail:
-            value_text.append(f"\n{TechniqueStyle.detail(item.detail)}", style="dim")
+            value_text.append(f"\n{item.detail}", style="dim")
         label_text = Text(item.label, style=style)
         table.add_row(label_text, value_text)
     if section.error and not section.items:
         table.add_row("Error", Text(section.error, style="bold red"))
     return table
-
-
-class TechniqueStyle:
-    @staticmethod
-    def detail(text: str) -> str:
-        return text
 
 
 def render_sections(
@@ -102,7 +96,7 @@ def render_report(report: ScanReport, console: Console) -> None:
     console.print(
         Panel(
             grid,
-            title=f"[bold]Rattlescan[/bold] — {Path(report.path).name}",
+            title=f"[bold]Rattlescan[/bold] - {Path(report.path).name}",
             border_style="cyan",
             box=box.ROUNDED,
         )
@@ -114,7 +108,7 @@ def render_report(report: ScanReport, console: Console) -> None:
             console.print(f"  [red]•[/red] {error}")
     for section_name, item in warnings:
         style = "bold red" if item.severity == "critical" else "yellow"
-        suffix = f" — {item.detail}" if item.detail else ""
+        suffix = f" - {item.detail}" if item.detail else ""
         console.print(
             f"[{style}]⚠ {section_name}: {item.label}: {item.display_value}{suffix}[/{style}]"
         )
@@ -138,7 +132,6 @@ def render_summary(reports: list[ScanReport], console: Console) -> None:
     for report in reports:
         filetype = report.get_section("File Type Identification")
         mime = filetype.find("MIME Type").value if filetype and filetype.find("MIME Type") else "?"
-        filetype.find("Description").value if filetype and filetype.find("Description") else ""
         hashes = report.get_section("Cryptographic Hashes")
         sha256 = hashes.find("SHA-256").value if hashes and hashes.find("SHA-256") else ""
         warning_count = len(report.warnings)
@@ -241,7 +234,7 @@ def render_diff(left_path: str, right_path: str, diffs: list[DiffEntry], console
 
 
 def render_wipe_report(report: Any, console: Console) -> None:
-    label = "DRY RUN — nothing was modified" if report.dry_run else "Wipe Report"
+    label = "DRY RUN - nothing was modified" if report.dry_run else "Wipe Report"
     table = Table(title=label, box=box.SIMPLE_HEAD, header_style="bold cyan", expand=True)
     table.add_column("Path", overflow="fold")
     table.add_column("Size", justify="right")
@@ -276,7 +269,7 @@ def render_wipe_report(report: Any, console: Console) -> None:
     if report.method:
         console.print(
             Text(
-                f"Method: {report.method} — {report.passes} pass(es), total {human_size(report.bytes_wiped)} "
+                f"Method: {report.method} - {report.passes} pass(es), total {human_size(report.bytes_wiped)} "
                 f"{'would be wiped' if report.dry_run else 'wiped'}.",
                 style="dim",
             )

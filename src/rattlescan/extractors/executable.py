@@ -108,7 +108,7 @@ def _extract_elf(path: Path, section: Section) -> None:
         executable_stack = bool(gnu_stack_flags & 0x1)
         if executable_stack:
             section.warn(
-                "Non-Executable Stack", "no — GNU_STACK is executable", "W^X mitigation missing"
+                "Non-Executable Stack", "no - GNU_STACK is executable", "W^X mitigation missing"
             )
         else:
             section.add("Non-Executable Stack", "yes (GNU_STACK has no execute flag)")
@@ -224,7 +224,7 @@ def _extract_pe(path: Path, section: Section) -> None:
         compiled = datetime.fromtimestamp(timestamp, UTC).isoformat()
         section.add("COFF Timestamp", f"{compiled} (unix {timestamp})")
         if timestamp == 0:
-            section.warn("COFF Timestamp", "zero — reproducible build or deliberately cleared")
+            section.warn("COFF Timestamp", "zero - reproducible build or deliberately cleared")
         elif timestamp > datetime.now(UTC).timestamp() + 86400:
             section.warn("COFF Timestamp", f"{compiled} is in the future")
     except OverflowError, OSError, ValueError:

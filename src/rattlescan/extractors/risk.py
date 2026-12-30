@@ -75,7 +75,7 @@ def extract_risk(path: Path, ctx: ScanContext) -> Section:
             offset = f" @0x{item.offset:x}" if item.offset is not None else ""
             section.add(
                 f"Evidence: {item.rule_id}",
-                f"{item.title}{offset} — {item.detail} "
+                f"{item.title}{offset} - {item.detail} "
                 f"(weight {item.weight:.1f}, confidence {item.confidence:.0%}, "
                 f"source {item.source})",
             )

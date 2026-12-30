@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import re
+import shutil
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -76,8 +78,13 @@ def _rewrite_zip(src: Path, out: Path, transform) -> list[str]:
             if drop:
                 continue
             new_info = _normalized_zip_info(info)
-            data = replacement if replacement is not None else source.read(name)
-            target.writestr(new_info, data)
+            if replacement is not None:
+                target.writestr(new_info, replacement)
+                continue
+            # Stream unchanged entries instead of loading large media/embedded parts
+            # fully into memory.
+            with source.open(info) as reader, target.open(new_info, "w") as writer:
+                shutil.copyfileobj(reader, writer, length=1024 * 1024)
     return details
 
 
@@ -103,7 +110,7 @@ def _filter_relationships(data: bytes, drop_substrings: tuple[str, ...]) -> byte
 def _sanitize_epub_opf(data: bytes) -> bytes:
     namespaces: list[tuple[str, str]] = []
     try:
-        for _, (prefix, uri) in ET.iterparse(__import__("io").BytesIO(data), events=("start-ns",)):
+        for _, (prefix, uri) in ET.iterparse(io.BytesIO(data), events=("start-ns",)):
             namespaces.append((prefix, uri))
     except ET.ParseError:
         return data
@@ -223,16 +230,6 @@ def clean_ooxml(src: Path, out: Path, options: StripOptions) -> StripResult:
         "OOXML package rewrite",
         details,
     )
-
-
-def _transform_odf(name: str, source: zipfile.ZipFile, info: zipfile.ZipInfo, details: list[str]):
-    if name == "meta.xml":
-        details.append("Replaced meta.xml with an empty document metadata block")
-        return BLANK_ODF_META, False
-    if name.startswith("Thumbnails/"):
-        details.append(f"Removed document thumbnail {name}")
-        return None, True
-    return None, False
 
 
 def clean_odf(src: Path, out: Path, options: StripOptions) -> StripResult:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import json
 import stat
 import sys
@@ -24,6 +25,7 @@ from rattlescan.diff import diff_reports, diff_to_dict
 from rattlescan.doctor import doctor_section
 from rattlescan.editor import SetOptions, set_metadata
 from rattlescan.extractors import list_extractors
+from rattlescan.extractors.hashes import normalize_algorithm
 from rattlescan.formatting import (
     make_console,
     render_carves,
@@ -85,18 +87,6 @@ def _emit_text(text: str, output: str | None) -> None:
 
 def _emit_json(payload: Any, output: str | None) -> None:
     _emit_text(json.dumps(payload, indent=2, ensure_ascii=False, default=str), output)
-
-
-def _print_rich_sections(sections: list[Any], args: Any) -> None:
-    console = _console(args)
-    if args.output:
-        with Path(args.output).open("w", encoding="utf-8") as handle:
-            file_console = Console(
-                file=handle, no_color=True, force_terminal=False, highlight=False, width=120
-            )
-            render_sections(sections, file_console)
-    else:
-        render_sections(sections, console)
 
 
 def _format_scan_reports(
@@ -171,6 +161,12 @@ def cmd_scan(args: Any) -> int:
         invalid.append("--max-analysis-bytes must be >= 1")
     if args.max_entries < 1:
         invalid.append("--max-entries must be >= 1")
+    for raw_algorithm in args.hash or ():
+        normalized = normalize_algorithm(raw_algorithm)
+        try:
+            hashlib.new(normalized)
+        except ValueError, TypeError:
+            invalid.append(f"unsupported hash algorithm: {raw_algorithm}")
     if invalid:
         console = _console(args, stderr=True)
         for problem in invalid:
@@ -270,6 +266,21 @@ def cmd_strip(args: Any) -> int:
                     }
                 )
                 continue
+            from rattlescan.cleaners import plan_cleaner
+
+            plan = plan_cleaner(path, detection)
+            if plan.cleaner is None:
+                results.append(
+                    {
+                        "path": str(path),
+                        "success": False,
+                        "format": plan.format_id or detection.format_id or detection.family,
+                        "message": plan.reason or "no embedded metadata cleaner available",
+                        "method": "",
+                        "details": [f"detected {detection.mime or detection.family}"],
+                    }
+                )
+                continue
             results.append(
                 {
                     "path": str(path),
@@ -320,7 +331,7 @@ def cmd_strip(args: Any) -> int:
         else:
             style = "bold red"
             label = "FAILED"
-        console.print(f"[{style}]{label}[/{style}] {entry['path']} — {entry['message']}")
+        console.print(f"[{style}]{label}[/{style}] {entry['path']} - {entry['message']}")
         if entry.get("destination"):
             console.print(f"  → {entry['destination']} ({entry.get('method') or 'n/a'})")
         for detail in entry.get("details", []):
@@ -439,7 +450,7 @@ def cmd_set(args: Any) -> int:
                 {
                     "path": str(path),
                     "success": True,
-                    "changes": ["dry run — no changes applied"],
+                    "changes": ["dry run - no changes applied"],
                 }
             )
             continue
@@ -467,7 +478,7 @@ def cmd_set(args: Any) -> int:
             for change in entry["changes"]:
                 console.print(f"  • {change}")
         else:
-            console.print(f"[bold red]FAILED[/bold red] {entry['path']} — {entry.get('error')}")
+            console.print(f"[bold red]FAILED[/bold red] {entry['path']} - {entry.get('error')}")
     for error in errors:
         console.print(f"[bold red]Error:[/bold red] {error}")
     return 1 if failed else 0
@@ -583,7 +594,7 @@ def cmd_verify(args: Any) -> int:
         console = _console(args)
         summary = (
             f"Checked {result.checked} file(s): "
-            f"{'OK' if result.ok else 'FAILED'} — "
+            f"{'OK' if result.ok else 'FAILED'} - "
             f"{len(result.modified)} modified, {len(result.missing)} missing, "
             f"{len(result.errors)} error(s), {len(result.mtime_changed)} mtime-only change(s)"
         )
@@ -743,7 +754,7 @@ def cmd_extractors(args: Any) -> int:
     console = _console(args)
     for spec in specs:
         kind = "plugin" if spec.plugin else "built-in"
-        console.print(f"[bold cyan]{spec.name}[/bold cyan] ({kind}) — {spec.description}")
+        console.print(f"[bold cyan]{spec.name}[/bold cyan] ({kind}) - {spec.description}")
     return 0
 
 

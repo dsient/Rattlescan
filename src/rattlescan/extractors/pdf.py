@@ -146,7 +146,7 @@ def extract_pdf(path: Path, ctx: ScanContext) -> Section | None:
         section.add("Incremental Updates", revisions)
 
     if not PYPDF_AVAILABLE:
-        section.add("Parser", "pypdf not installed — structural PDF metadata unavailable")
+        section.add("Parser", "pypdf not installed - structural PDF metadata unavailable")
         return section
     try:
         reader = PdfReader(str(path), strict=False)
@@ -184,7 +184,7 @@ def extract_pdf(path: Path, ctx: ScanContext) -> Section | None:
         if decrypted:
             section.add("Encryption", "encrypted with an empty user password (readable)")
         else:
-            section.warn("Encryption", "password protected — metadata may be inaccessible")
+            section.warn("Encryption", "password protected - metadata may be inaccessible")
             return section
 
     metadata = None
